@@ -222,6 +222,10 @@ def run_sft(args):
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     use_bf16 = torch.cuda.is_available() and "T4" not in torch.cuda.get_device_name(0)
 
+    # Enable TF32 for faster matmuls on Ampere+ GPUs
+    torch.backends.cuda.matmul.allow_tf32 = True
+    torch.backends.cudnn.allow_tf32 = True
+
     # Load SFT data
     print(f"\nLoading SFT data from {args.data}...")
     with open(args.data) as f:
@@ -237,6 +241,7 @@ def run_sft(args):
 
     model = AutoModelForCausalLM.from_pretrained(
         model_name, dtype=torch.bfloat16 if use_bf16 else torch.float32,
+        attn_implementation="flash_attention_2" if torch.cuda.is_available() else None,
     )
 
     # Tokenize dataset
@@ -267,11 +272,14 @@ def run_sft(args):
             warmup_ratio=0.05,
             weight_decay=0.01,
             bf16=use_bf16,
-            logging_steps=50,
+            logging_steps=100,
             save_strategy="epoch",
             report_to="wandb" if os.environ.get("WANDB_API_KEY") else "none",
             run_name=f"open_sft_{datetime.now().strftime('%H%M%S')}",
             max_length=256,
+            torch_compile=True,
+            dataloader_num_workers=4,
+            dataloader_pin_memory=True,
             dataset_kwargs={"skip_prepare_dataset": True},
         ),
         train_dataset=tokenized,
@@ -291,6 +299,7 @@ def run_sft(args):
 
     # Quick eval
     print("\n=== Post-SFT Evaluation ===")
+    tokenizer.padding_side = "left"  # Required for batched generation
     val_dataset = Dataset.from_parquet("data/val.parquet")
     result = evaluate_model_hf(model.to(device), tokenizer, val_dataset,
                                label="Val (post-SFT)", device=device)
@@ -557,8 +566,8 @@ def main():
     sft_parser = subparsers.add_parser("sft", parents=[common])
     sft_parser.add_argument("--data", default="data/sft_train.jsonl")
     sft_parser.add_argument("--epochs", type=int, default=3)
-    sft_parser.add_argument("--batch-size", type=int, default=8)
-    sft_parser.add_argument("--grad-accum", type=int, default=4)
+    sft_parser.add_argument("--batch-size", type=int, default=32)
+    sft_parser.add_argument("--grad-accum", type=int, default=1)
     sft_parser.add_argument("--sft-lr", type=float, default=2e-5)
 
     # GRPO
@@ -577,8 +586,8 @@ def main():
     full_parser = subparsers.add_parser("full", parents=[common])
     full_parser.add_argument("--data", default="data/sft_train.jsonl")
     full_parser.add_argument("--epochs", type=int, default=3)
-    full_parser.add_argument("--batch-size", type=int, default=8)
-    full_parser.add_argument("--grad-accum", type=int, default=4)
+    full_parser.add_argument("--batch-size", type=int, default=32)
+    full_parser.add_argument("--grad-accum", type=int, default=1)
     full_parser.add_argument("--sft-lr", type=float, default=2e-5)
     full_parser.add_argument("--steps", type=int, default=500)
     full_parser.add_argument("--grpo-lr", type=float, default=5e-6)

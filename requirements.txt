@@ -7,3 +7,4 @@ wandb
 tabulate
 huggingface_hub
 numpy
+flash-attn

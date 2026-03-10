@@ -8,13 +8,13 @@ Trains Qwen 2.5 (0.5B) to solve basic arithmetic using a two-phase approach: sup
 
 | Phase | Val Score | Test Score | Penalty |
 |-------|-----------|------------|---------|
-| Post-SFT | 87.5% | — | — |
+| Post-SFT | 90.5% | — | — |
 | Post-GRPO (val peak) | 95.0% | — | — |
 | **Test (greedy)** | — | **88.8%** | **0.0** |
 
 - Test ID: 87.8% | Test OOD: 89.8%
 - Zero natural language penalty
-- Total training time: 58 min on a single RTX A5000
+- SFT training time: ~13 min on RTX 5090 (down from 58 min on A5000)
 - Total cost: ~$0.46
 
 ## Approach
@@ -38,7 +38,9 @@ Covers all 4 operations (+, -, *, /) across 4 difficulty levels, matching the co
 
 Fine-tune `Qwen/Qwen2.5-0.5B-Instruct` on the SFT data for 3 epochs. This teaches the model arithmetic reasoning patterns — how to approach each operation step by step.
 
-Post-SFT validation: **87.5%**
+Optimized for RTX 5090: Flash Attention 2, TF32 matmuls, torch.compile, batch size 32, 4 dataloader workers.
+
+Post-SFT validation: **90.5%**
 
 ### Phase 3: GRPO Reinforcement Learning
 
@@ -114,8 +116,9 @@ transformers
 trl
 datasets
 accelerate
-vllm          # CUDA only — omit for Apple Silicon
-wandb         # optional, for experiment tracking
+flash-attn       # CUDA only — significant speedup for attention
+vllm             # CUDA only — omit for Apple Silicon
+wandb            # optional, for experiment tracking
 tabulate
 huggingface_hub
 ```
@@ -123,6 +126,7 @@ huggingface_hub
 Install:
 ```bash
 pip install torch transformers trl datasets accelerate wandb tabulate huggingface_hub
+pip install flash-attn  # CUDA only, requires build tools
 pip install vllm  # only on CUDA machines
 ```
 
@@ -151,7 +155,8 @@ sweep.py               — Hyperparameter sweep runner
 
 Developed and tested on:
 - Apple Silicon MacBook (local experiments, MPS backend)
-- RunPod RTX A5000 24GB (GPU experiments with vLLM)
+- RunPod RTX 5090 32GB (GPU training with Flash Attention 2)
+- RunPod RTX A5000 24GB (previous GPU experiments with vLLM)
 - Google Colab T4 (Main Track submissions)
 
 ## Acknowledgments
