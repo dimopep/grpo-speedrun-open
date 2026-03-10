@@ -1,0 +1,9 @@
+torch
+transformers
+trl
+datasets
+accelerate
+wandb
+tabulate
+huggingface_hub
+numpy

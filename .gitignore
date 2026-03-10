@@ -1,0 +1,21 @@
+# Data files
+data/
+*.parquet
+*.jsonl
+
+# Training outputs
+runs/
+qwen-grpo/
+wandb/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Credentials
+*.txt
+!requirements.txt
+
+# OS
+.DS_Store
